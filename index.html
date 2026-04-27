@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Foto — AI Photo Search</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+  <script src="lib/axios/dist/axios.standalone.js"></script>
+  <script src="lib/CryptoJS/rollups/crypto-js.js"></script>
+  <script src="lib/CryptoJS/rollups/sha256.js"></script>
+  <script src="lib/CryptoJS/components/hmac.js"></script>
+  <script src="lib/CryptoJS/components/enc-base64.js"></script>
+  <script src="lib/url-template/url-template.js"></script>
+  <script src="lib/apiGatewayCore/sigV4Client.js"></script>
+  <script src="lib/apiGatewayCore/simpleHttpClient.js"></script>
+  <script src="lib/apiGatewayCore/utils.js"></script>
+  <script src="lib/apiGatewayCore/apiGatewayClient.js"></script>
+  <script src="apigClient.js"></script>
+  <style>
+    :root {
+      --ink: #1a1a18;
+      --paper: #f5f2eb;
+      --accent: #c8460a;
+      --muted: #8a8680;
+      --border: #d4d0c8;
+      --card: #ffffff;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'DM Mono', monospace;
+      min-height: 100vh;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 2rem 3rem;
+      display: flex;
+      align-items: baseline;
+      gap: 1rem;
+    }
+
+    header h1 {
+      font-family: 'DM Serif Display', serif;
+      font-size: 2.4rem;
+      color: var(--ink);
+      letter-spacing: -0.02em;
+    }
+
+    header span {
+      font-size: 0.75rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 3rem 2rem;
+    }
+
+    .search-label {
+      font-size: 0.7rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+      display: block;
+    }
+
+    .search-row {
+      display: flex;
+      border: 1.5px solid var(--ink);
+      background: var(--card);
+      margin-bottom: 3rem;
+    }
+
+    .search-row input {
+      flex: 1;
+      padding: 1rem 1.25rem;
+      font-family: 'DM Mono', monospace;
+      font-size: 1rem;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--ink);
+    }
+
+    .search-row input::placeholder { color: var(--muted); }
+
+    .search-row button {
+      padding: 1rem 2rem;
+      background: var(--ink);
+      color: var(--paper);
+      border: none;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.8rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .search-row button:hover { background: var(--accent); }
+
+    .upload-section {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      padding: 2rem;
+      margin-bottom: 3rem;
+    }
+
+    .upload-section h2 {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.3rem;
+      margin-bottom: 1.5rem;
+      font-weight: 400;
+    }
+
+    .upload-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 1rem;
+      align-items: end;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 0.5rem; }
+
+    .field label {
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .field input[type="file"],
+    .field input[type="text"] {
+      padding: 0.75rem 1rem;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.85rem;
+      border: 1.5px solid var(--border);
+      background: var(--paper);
+      color: var(--ink);
+      outline: none;
+      transition: border-color 0.2s;
+      width: 100%;
+    }
+
+    .field input:focus { border-color: var(--ink); }
+
+    .upload-btn {
+      padding: 0.75rem 1.75rem;
+      background: var(--accent);
+      color: white;
+      border: none;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: opacity 0.2s;
+      white-space: nowrap;
+    }
+
+    .upload-btn:hover { opacity: 0.85; }
+    .upload-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .status {
+      margin-top: 1rem;
+      font-size: 0.8rem;
+      min-height: 1.5rem;
+    }
+
+    .status.success { color: #2d7a2d; }
+    .status.error { color: var(--accent); }
+    .status.loading { color: var(--muted); }
+
+    .results-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 1.5rem;
+    }
+
+    .results-header h2 {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.3rem;
+      font-weight: 400;
+    }
+
+    .results-count {
+      font-size: 0.7rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .results-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 1.5rem;
+    }
+
+    .photo-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .photo-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+    }
+
+    .photo-card img {
+      width: 100%;
+      height: 200px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .photo-card .photo-labels {
+      padding: 0.75rem 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+
+    .label-tag {
+      font-size: 0.65rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      padding: 0.2rem 0.5rem;
+      color: var(--muted);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 4rem 2rem;
+      color: var(--muted);
+    }
+
+    .empty-state p {
+      font-family: 'DM Serif Display', serif;
+      font-style: italic;
+      font-size: 1.2rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .empty-state span {
+      font-size: 0.75rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    @media (max-width: 700px) {
+      header { padding: 1.5rem; }
+      main { padding: 1.5rem 1rem; }
+      .upload-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Foto</h1>
+  <span>AI Photo Search</span>
+</header>
+
+<main>
+  <!-- Search -->
+  <label class="search-label">Search your photos</label>
+  <div class="search-row">
+    <input type="text" id="searchInput" placeholder="show me dogs, find photos with trees and birds..." />
+    <button onclick="searchPhotos()">Search</button>
+  </div>
+
+  <!-- Upload -->
+  <div class="upload-section">
+    <h2>Upload a Photo</h2>
+    <div class="upload-grid">
+      <div class="field">
+        <label>Photo file</label>
+        <input type="file" id="photoFile" accept="image/png,image/jpg,image/jpeg" />
+      </div>
+      <div class="field">
+        <label>Custom labels (optional)</label>
+        <input type="text" id="customLabels" placeholder="e.g. Sam, Sally, birthday" />
+      </div>
+      <button class="upload-btn" id="uploadBtn" onclick="uploadPhoto()">Upload</button>
+    </div>
+    <div class="status" id="uploadStatus"></div>
+  </div>
+
+  <!-- Results -->
+  <div id="resultsSection" style="display:none">
+    <div class="results-header">
+      <h2 id="resultsTitle">Photos</h2>
+      <span class="results-count" id="resultsCount"></span>
+    </div>
+    <div class="results-grid" id="resultsGrid"></div>
+  </div>
+
+  <div id="emptyState" style="display:none" class="empty-state">
+    <p>No photos found</p>
+    <span>Try a different search term</span>
+  </div>
+</main>
+
+<script>
+  // ---- ADD YOUR API KEY HERE ----
+  const API_KEY = '6OSncL0ng7aleUWpaxISQaTPX1rVtuvc9A1sXgTF';
+  // --------------------------------
+
+  const apigClient = apigClientFactory.newClient({ apiKey: API_KEY });
+
+  async function searchPhotos() {
+    const q = document.getElementById('searchInput').value.trim();
+    if (!q) return;
+
+    document.getElementById('resultsSection').style.display = 'none';
+    document.getElementById('emptyState').style.display = 'none';
+
+    try {
+      const result = await apigClient.searchGet({ q }, {}, {});
+      const data = typeof result.data === 'string' ? JSON.parse(result.data) : result.data;
+      const results = data.results || [];
+
+      if (results.length === 0) {
+        document.getElementById('emptyState').style.display = 'block';
+        return;
+      }
+
+      document.getElementById('resultsSection').style.display = 'block';
+      document.getElementById('resultsTitle').textContent = `Results for "${q}"`;
+      document.getElementById('resultsCount').textContent = `${results.length} photo${results.length !== 1 ? 's' : ''}`;
+
+      const grid = document.getElementById('resultsGrid');
+      grid.innerHTML = '';
+      results.forEach(photo => {
+        const card = document.createElement('div');
+        card.className = 'photo-card';
+        card.innerHTML = `
+          <img src="${photo.url}" alt="${photo.labels.join(', ')}" />
+          <div class="photo-labels">
+            ${photo.labels.slice(0, 5).map(l => `<span class="label-tag">${l}</span>`).join('')}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    } catch (err) {
+      console.error('Search error:', err);
+      document.getElementById('emptyState').style.display = 'block';
+    }
+  }
+
+async function uploadPhoto() {
+    const file = document.getElementById('photoFile').files[0];
+    const customLabels = document.getElementById('customLabels').value.trim();
+    const btn = document.getElementById('uploadBtn');
+
+    if (!file) {
+      setStatus('Please select a photo first', 'error');
+      return;
+    }
+
+    btn.disabled = true;
+    setStatus('Uploading...', 'loading');
+
+    try {
+      const url = `https://k2q3i8h2a7.execute-api.us-east-1.amazonaws.com/v1/photos/${encodeURIComponent(file.name)}`;
+      
+      const headers = {
+        'Content-Type': file.type,
+        'x-api-key': API_KEY
+      };
+      
+      if (customLabels) {
+        headers['x-amz-meta-customLabels'] = customLabels;
+      }
+
+      const response = await fetch(url, {
+        method: 'PUT',
+        headers: headers,
+        body: file
+      });
+
+      if (response.ok) {
+        setStatus('✓ Uploaded! It will appear in search results shortly.', 'success');
+        document.getElementById('photoFile').value = '';
+        document.getElementById('customLabels').value = '';
+      } else {
+        throw new Error(`HTTP ${response.status}`);
+      }
+    } catch (err) {
+      console.error('Upload error:', err);
+      setStatus('Upload failed. Check console for details.', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  
+  function setStatus(msg, type) {
+    const el = document.getElementById('uploadStatus');
+    el.textContent = msg;
+    el.className = `status ${type}`;
+  }
+
+  document.getElementById('searchInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') searchPhotos();
+  });
+</script>
+
+</body>
+</html>
